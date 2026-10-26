@@ -81,6 +81,11 @@ Route::prefix('v4')->group(function () {
     Route::post('/approve', [\App\Http\Controllers\Api\V4\HitlAgentController::class, 'approve']);
 });
 
+// ─── 项目 5: 高级 RAG + Agentic Search ───────────────────
+Route::prefix('v5')->group(function () {
+    Route::post('/search', [\App\Http\Controllers\Api\V5\AdvancedRagController::class, 'search']);
+});
+
 // ─── 项目 7: AI 代码分析器 (Streaming) ─────────────────────
 Route::prefix('v7')->group(function () {
     Route::post('/review', [\App\Http\Controllers\Api\V7\CodeAnalyzerController::class, 'review']);
@@ -90,4 +95,9 @@ Route::prefix('v7')->group(function () {
 Route::prefix('v8')->group(function () {
     Route::post('/diagnose', [\App\Http\Controllers\Api\V8\SreAgentController::class, 'diagnose']);
     Route::post('/confirm', [\App\Http\Controllers\Api\V8\SreAgentController::class, 'confirm']);
+});
+
+// ─── 项目 9: Multi-Agent 综合平台 ─────────────────────────────
+Route::prefix('v9')->group(function () {
+    Route::post('/chat', [\App\Http\Controllers\Api\V9\MultiAgentController::class, 'chat']);
 });

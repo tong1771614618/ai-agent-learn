@@ -231,4 +231,27 @@ class AiService
 
         return $response->json();
     }
+
+    /**
+     * 项目 5: 高级 RAG — Agentic Search
+     */
+    public function advancedRagSearch(string $message): array
+    {
+        $response = Http::timeout(120)
+            ->post("{$this->baseUrl}/p05/search", ['message' => $message]);
+        if ($response->failed()) {
+            throw new \RuntimeException('高级 RAG 服务暂时不可用');
+        }
+        return $response->json();
+    }
+
+    public function multiAgentChat(string $message): array
+    {
+        $response = Http::timeout(180)
+            ->post("{$this->baseUrl}/p09/chat", ['message' => $message]);
+        if ($response->failed()) {
+            throw new \RuntimeException('Multi-Agent 服务暂时不可用');
+        }
+        return $response->json();
+    }
 }

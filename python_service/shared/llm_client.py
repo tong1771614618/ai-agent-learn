@@ -17,6 +17,37 @@
 
   下游：
   config.py (读 .env) → 本文件 (初始化 client) → 各项目的 ai_service.py
+
+  【进阶: OpenAI 兼容协议（为什么能一套代码调多个 LLM？）】
+
+  OpenAI 在 2023 年定义了 Chat Completions API 格式，
+  后来成为事实标准，各大 LLM 厂商纷纷兼容：
+
+  ┌──────────────────────┬─────────────────────────────────────────────┐
+  │ LLM 提供商           │ base_url                                    │
+  ├──────────────────────┼─────────────────────────────────────────────┤
+  │ OpenAI (GPT)         │ api.openai.com/v1                           │
+  │ 阿里云 (Qwen)        │ dashscope.aliyuncs.com/compatible-mode/v1   │
+  │ DeepSeek             │ api.deepseek.com/v1                         │
+  │ Anthropic (Claude)   │ 官方不兼容，但有第三方转换层                 │
+  │ 本地部署 (Ollama)    │ localhost:11434/v1                           │
+  └──────────────────────┴─────────────────────────────────────────────┘
+
+  这意味着：你只需要改 base_url 和 api_key，代码一行不用改，
+  就能从 GPT 切换到 Qwen，再切换到 DeepSeek。
+
+  这就是"协议标准化"的威力——
+  就像 USB 接口统一了所有外设一样，OpenAI 兼容 API 统一了所有 LLM。
+
+  【进阶: 单例模式（Singleton）】
+
+  client 在模块级别初始化，Python 的 import 机制保证了：
+  - 多个文件 from shared.llm_client import client
+  - 只执行一次 OpenAI() 初始化
+  - 所有项目共享同一个 client 实例
+
+  这和 PHP 的 Service Container（服务容器）思想一样：
+  全局只创建一个实例，避免重复创建连接池的开销。
 ==========================================================================
 """
 

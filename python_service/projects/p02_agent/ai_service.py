@@ -96,8 +96,47 @@ def chat(user_message: str) -> dict:
     steps = []  # 记录每一步，供前端展示
 
     # ─── Agent Loop ─────────────────────────────────────────
-    # 最多循环 5 次，防止无限循环（LLM 可能出错一直调工具）
+    #
+    # 最多循环 10 次，防止无限循环（LLM 可能出错一直调工具）
+    #
+    # 【AI 知识点: tool_choice 参数】
+    #
+    # tool_choice 控制 LLM 是否调用工具、如何调用：
+    # ┌──────────────┬──────────────────────────────────────────┐
+    # │ tool_choice  │ 行为                                     │
+    # ├──────────────┼──────────────────────────────────────────┤
+    # │ "auto"       │ LLM 自己决定调不调工具（本项目使用） ←  │
+    # │ "required"   │ 强制 LLM 必须调用至少一个工具           │
+    # │ "none"       │ 禁止调用工具，只能直接回答               │
+    # │ {"type":"function","function":{"name":"xxx"}} │ 强制调用指定工具 │
+    # └──────────────┴──────────────────────────────────────────┘
+    #
+    # 什么时候用哪个？
+    # - "auto": 大多数场景，让 LLM 自己判断
+    # - "required": 你确定用户请求一定需要工具（如"搜索商品"）
+    # - "none": 只想让 LLM 聊天，不调任何工具
+    # - 指定工具: 强制 LLM 调用某个特定工具（少见）
     for round_num in range(10):
+        # ─── 【重要知识点: Agent Loop 的 Token 成本】──────────
+        #
+        # 每轮循环，messages 数组都在增长：
+        #   第 1 轮: [system, user]                         → ~200 tokens
+        #   第 2 轮: [system, user, assistant, tool]         → ~600 tokens
+        #   第 3 轮: [system, user, assistant, tool, assistant, tool] → ~1000 tokens
+        #   ...
+        #
+        # LLM 每次调用都要把整个 messages 发给模型（不是增量！），
+        # 所以第 N 轮的 input tokens ≈ 前 N-1 轮的总和。
+        #
+        # 这意味着：
+        # - 3 轮 Agent Loop ≈ 单次调用的 3-5 倍 Token 消耗
+        # - 10 轮 Agent Loop ≈ 单次调用的 20-30 倍 Token 消耗
+        #
+        # 生产环境中必须控制：
+        # 1. max_rounds（本项目用 range(10) 限制）
+        # 2. 工具返回结果要精简（不要返回整个数据库表）
+        # 3. 设置 max_tokens 限制 LLM 单次输出长度
+        #
         response = client.chat.completions.create(
             model=settings.QWEN_MODEL,
             messages=messages,
@@ -177,10 +216,10 @@ def chat(user_message: str) -> dict:
             }
 
     # 超过最大轮数，强制结束
-    log.complete(rounds=5, time_s=time.time() - t0)
+    log.complete(rounds=10, time_s=time.time() - t0)
 
     return {
         "answer": "抱歉，我处理了太多步骤，请简化你的问题重试。",
         "steps": steps,
-        "rounds": 5,
+        "rounds": 10,
     }

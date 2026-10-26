@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P05 - 高级 RAG + Agentic Search</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #1e293b, #0f172a); padding: 14px 24px; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 12px; }
+        .header h1 { font-size: 18px; color: #38bdf8; }
+        .header .badge { background: #0284c7; color: #fff; font-size: 11px; padding: 3px 10px; border-radius: 12px; }
+        .header .tag { background: #0284c722; color: #38bdf8; font-size: 11px; padding: 3px 8px; border-radius: 4px; }
+
+        .main { max-width: 900px; margin: 0 auto; padding: 20px; }
+        .search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+        .search-bar input { flex: 1; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 12px 16px; border-radius: 10px; font-size: 15px; outline: none; }
+        .search-bar input:focus { border-color: #38bdf8; }
+        .search-bar button { background: #0284c7; color: #fff; border: none; padding: 12px 24px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+        .search-bar button:disabled { background: #334155; cursor: not-allowed; }
+
+        .quick-asks { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; }
+        .quick-asks button { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+        .quick-asks button:hover { border-color: #38bdf8; color: #38bdf8; }
+
+        /* 搜索步骤 */
+        .steps-panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; display: none; }
+        .steps-panel.active { display: block; }
+        .steps-title { font-size: 13px; color: #94a3b8; margin-bottom: 10px; font-weight: 600; }
+        .step-item { display: flex; gap: 8px; margin-bottom: 8px; font-size: 12px; font-family: 'SF Mono', monospace; }
+        .step-icon { width: 20px; text-align: center; }
+        .step-text { color: #cbd5e1; }
+        .step-text .query { color: #38bdf8; }
+        .step-text .count { color: #34d399; }
+        .step-text .ms { color: #94a3b8; }
+
+        /* 回答区 */
+        .answer-panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px; margin-bottom: 16px; display: none; }
+        .answer-panel.active { display: block; }
+        .answer-text { font-size: 15px; line-height: 1.8; }
+        .answer-text strong { color: #f1f5f9; }
+        .answer-text code { background: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+
+        /* 来源卡片 */
+        .sources-title { font-size: 13px; color: #94a3b8; margin-bottom: 8px; font-weight: 600; }
+        .source-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; margin-bottom: 6px; }
+        .source-card .meta { display: flex; gap: 8px; margin-bottom: 4px; }
+        .source-card .cat { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+        .source-card .cat.POLICY { background: #7c3aed33; color: #a78bfa; }
+        .source-card .cat.FAQ { background: #0284c733; color: #38bdf8; }
+        .source-card .cat.KNOWLEDGE { background: #05966933; color: #34d399; }
+        .source-card .score { font-size: 11px; color: #94a3b8; }
+        .source-card .text { font-size: 12px; color: #94a3b8; line-height: 1.5; max-height: 60px; overflow: hidden; }
+
+        .placeholder { text-align: center; padding: 60px; color: #475569; }
+        .placeholder .icon { font-size: 48px; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔬 Agentic RAG Search</h1>
+        <span class="badge">项目 5</span>
+        <span class="tag">Hybrid Search</span>
+        <span class="tag">Re-ranking</span>
+        <span class="tag">Query Rewrite</span>
+    </div>
+
+    <div class="main">
+        <div class="search-bar">
+            <input type="text" id="queryInput" placeholder="输入购物相关问题..." onkeydown="if(event.key==='Enter') doSearch()">
+            <button id="searchBtn" onclick="doSearch()">搜索</button>
+        </div>
+
+        <div class="quick-asks">
+            <button onclick="ask('退货运费谁承担？')">退货运费</button>
+            <button onclick="ask('Nike鞋偏码吗怎么选购？')">Nike选购</button>
+            <button onclick="ask('积分过期了还能用吗，怎么兑换？')">积分兑换</button>
+            <button onclick="ask('买到了质量不好的护肤品怎么办')">护肤品质量</button>
+            <button onclick="ask('Asics GEL-KAYANO 30 怎么保养')">跑鞋保养</button>
+        </div>
+
+        <div class="steps-panel" id="stepsPanel">
+            <div class="steps-title">🔍 Agentic 搜索过程</div>
+            <div id="stepsContent"></div>
+        </div>
+
+        <div id="resultArea">
+            <div class="placeholder">
+                <div class="icon">🔬</div>
+                <p>Agentic RAG 比普通 RAG 更智能：<br>混合检索 → Re-ranking → 多轮搜索 → 综合回答</p>
+            </div>
+        </div>
+    </div>
+
+<script>
+const API = 'http://127.0.0.1:8001';
+
+function ask(q) { document.getElementById('queryInput').value = q; doSearch(); }
+
+function renderSteps(steps) {
+    const panel = document.getElementById('stepsPanel');
+    const content = document.getElementById('stepsContent');
+    panel.classList.add('active');
+
+    let html = '';
+    for (const s of steps) {
+        if (s.type === 'tool_call') {
+            html += `<div class="step-item"><span class="step-icon">🤖</span><span class="step-text">Agent 决定调用 <span class="query">${s.tool}</span>(${JSON.stringify(s.args).slice(0,60)})</span></div>`;
+        } else if (s.type === 'search') {
+            html += `<div class="step-item"><span class="step-icon">🔍</span><span class="step-text">混合检索 "<span class="query">${s.query}</span>" → <span class="count">${s.raw_count} 条</span> <span class="ms">(${s.duration_ms}ms)</span></span></div>`;
+        } else if (s.type === 'rerank') {
+            html += `<div class="step-item"><span class="step-icon">📊</span><span class="step-text">Re-ranking → 保留 <span class="count">${s.final_count} 条</span> <span class="ms">(${s.duration_ms}ms)</span></span></div>`;
+        }
+    }
+    content.innerHTML = html;
+}
+
+function renderResult(data) {
+    const area = document.getElementById('resultArea');
+    let html = '<div class="answer-panel active"><div class="answer-text">' + formatMd(data.answer) + '</div></div>';
+
+    if (data.sources && data.sources.length) {
+        html += '<div class="sources-title">📚 引用的知识来源 (' + data.sources.length + ' 个)</div>';
+        for (const s of data.sources) {
+            html += `<div class="source-card">
+                <div class="meta">
+                    <span class="cat ${s.category}">${s.category}</span>
+                    <span class="score">相似度: ${(s.score * 100).toFixed(1)}% | ${s.source}</span>
+                </div>
+                <div class="text">${s.text.slice(0, 200)}</div>
+            </div>`;
+        }
+    }
+    area.innerHTML = html;
+}
+
+function formatMd(t) {
+    return t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\n/g, '<br>');
+}
+
+async function doSearch() {
+    const query = document.getElementById('queryInput').value.trim();
+    if (!query) return;
+    const btn = document.getElementById('searchBtn');
+    btn.disabled = true; btn.textContent = '搜索中...';
+    document.getElementById('resultArea').innerHTML = '<div class="placeholder"><div class="icon">⏳</div><p>Agentic RAG 正在多轮搜索...</p></div>';
+    document.getElementById('stepsPanel').classList.remove('active');
+
+    try {
+        const resp = await fetch(API + '/p05/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: query }),
+        });
+        const data = await resp.json();
+        renderSteps(data.steps || []);
+        renderResult(data);
+    } catch (e) {
+        document.getElementById('resultArea').innerHTML = '<div class="placeholder"><div class="icon">❌</div><p>' + e.message + '</p></div>';
+    } finally {
+        btn.disabled = false; btn.textContent = '搜索';
+    }
+}
+</script>
+</body>
+</html>
